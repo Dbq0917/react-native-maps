@@ -65,6 +65,7 @@ import GoogleMapView, {
   Commands as GoogleCommands,
 } from './specs/NativeComponentGoogleMapView';
 import createFabricMap, {type FabricMapHandle} from './createFabricMap';
+import {cancelFrame, scheduleFrame} from './FrameScheduler';
 
 const FabricMap = createFabricMap(FabricMapView, FabricCommands);
 var FabricGoogleMap: any = null;
@@ -797,6 +798,9 @@ class MapView extends React.Component<MapViewProps, State> {
   private map: NativeProps['ref'];
 
   private fabricMap = React.createRef<FabricMapHandle>();
+  private _pendingRegionAnimation: {region: Region; duration: number} | null =
+    null;
+  private _regionAnimationScheduled = false;
 
   constructor(props: MapViewProps) {
     super(props);
@@ -812,6 +816,12 @@ class MapView extends React.Component<MapViewProps, State> {
   setNativeProps(props: Partial<NativeProps>) {
     // @ts-ignore
     this.map.current?.setNativeProps(props);
+  }
+
+  componentWillUnmount() {
+    cancelFrame(this._commitRegionAnimation);
+    this._regionAnimationScheduled = false;
+    this._pendingRegionAnimation = null;
   }
 
   private _onMapReady() {
@@ -854,6 +864,33 @@ class MapView extends React.Component<MapViewProps, State> {
   }
 
   animateToRegion(region: Region, duration: number = 500) {
+    this._pendingRegionAnimation = {
+      region: {
+        latitude: region.latitude,
+        longitude: region.longitude,
+        latitudeDelta: region.latitudeDelta,
+        longitudeDelta: region.longitudeDelta,
+      },
+      duration,
+    };
+    if (!this._regionAnimationScheduled) {
+      this._regionAnimationScheduled = true;
+      scheduleFrame(this._commitRegionAnimation);
+    }
+  }
+
+  private _commitRegionAnimation = () => {
+    this._regionAnimationScheduled = false;
+    const animation = this._pendingRegionAnimation;
+    if (!animation) {
+      return;
+    }
+
+    this._pendingRegionAnimation = null;
+    this._animateToRegion(animation.region, animation.duration);
+  };
+
+  private _animateToRegion(region: Region, duration: number) {
     if (this.fabricMap.current) {
       this.fabricMap.current.animateToRegion(region, duration);
     } else if (this.map.current) {

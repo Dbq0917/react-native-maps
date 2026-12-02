@@ -9,6 +9,10 @@ const VALUES = {
 };
 
 describe('AnimatedRegion', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('converts numbers to instances of Animated.Value', () => {
     const animatedRegion = new AnimatedRegion(VALUES);
 
@@ -58,5 +62,38 @@ describe('AnimatedRegion', () => {
     expect(values.longitude).toEqual(0);
     expect(values.longitudeDelta).toEqual(VALUES.longitudeDelta);
     expect(values.latitudeDelta).toEqual(VALUES.latitudeDelta);
+  });
+
+  it('merges same-frame region updates into one notification', () => {
+    jest.useFakeTimers();
+    const animatedRegion = new AnimatedRegion(VALUES);
+    const listener = jest.fn();
+    animatedRegion.addListener(listener);
+
+    const first = {...VALUES, latitude: 6};
+    const last = {...VALUES, latitude: 7};
+    animatedRegion.setValue(first);
+    animatedRegion.setValue(last);
+
+    expect(listener).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(16);
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(last);
+  });
+
+  it('flushes the pending region before stopping', () => {
+    const animatedRegion = new AnimatedRegion(VALUES);
+    const pending = {...VALUES, longitude: 8};
+
+    animatedRegion.setValue(pending);
+
+    const callback = jest.fn();
+    animatedRegion.stopAnimation(callback);
+
+    expect(animatedRegion.__getValue()).toEqual(pending);
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledWith(pending);
   });
 });

@@ -1,5 +1,6 @@
 import {Animated} from 'react-native';
 import type {Region} from './sharedTypes';
+import {cancelFrame, scheduleFrame} from './FrameScheduler';
 
 const AnimatedWithChildren = Object.getPrototypeOf(Animated.ValueXY);
 if (__DEV__) {
@@ -31,6 +32,14 @@ type TValueIn = number | Animated.Value | undefined;
 
 type Props = Partial<Region> | undefined;
 
+type RegionListener = {
+  callback: (region: Region) => void;
+  latitude: string;
+  longitude: string;
+  latitudeDelta: string;
+  longitudeDelta: string;
+};
+
 const getAnimatedValue = (valueIn: TValueIn, fallback: number) => {
   if (valueIn instanceof Animated.Value) {
     return valueIn;
@@ -41,6 +50,11 @@ const getAnimatedValue = (valueIn: TValueIn, fallback: number) => {
 };
 
 export default class AnimatedMapRegion extends AnimatedWithChildren {
+  private _pendingRegion: Region | null = null;
+  private _frameScheduled = false;
+  private _isCommittingRegion = false;
+  private _regionListeners: Record<string, RegionListener>;
+
   constructor(valueIn: Props = {}) {
     super();
     this.latitude = getAnimatedValue(valueIn.latitude, defaultValues.latitude);
@@ -60,13 +74,52 @@ export default class AnimatedMapRegion extends AnimatedWithChildren {
   }
 
   setValue(value: Region) {
+    this._pendingRegion = {
+      latitude: value.latitude,
+      longitude: value.longitude,
+      latitudeDelta: value.latitudeDelta,
+      longitudeDelta: value.longitudeDelta,
+    };
+    if (!this._frameScheduled) {
+      this._frameScheduled = true;
+      scheduleFrame(this._commitPendingRegion);
+    }
+  }
+
+  private _commitPendingRegion = () => {
+    this._frameScheduled = false;
+    const region = this._pendingRegion;
+    if (!region) {
+      return;
+    }
+
+    this._pendingRegion = null;
+    this._applyRegion(region);
+  };
+
+  private _applyRegion(value: Region) {
+    this._isCommittingRegion = true;
     this.latitude._value = value.latitude;
     this.longitude._value = value.longitude;
     this.latitudeDelta._value = value.latitudeDelta;
     this.longitudeDelta._value = value.longitudeDelta;
+    this._isCommittingRegion = false;
+
+    const region = this._readValue();
+    (this as any).__callListeners(region);
+
+    for (const listener of Object.values(this._regionListeners)) {
+      listener.callback(region);
+    }
+  }
+
+  private _flushPendingRegion() {
+    cancelFrame(this._commitPendingRegion);
+    this._commitPendingRegion();
   }
 
   setOffset(offset: Region) {
+    this._flushPendingRegion();
     this.latitude.setOffset(offset.latitude);
     this.longitude.setOffset(offset.longitude);
     this.latitudeDelta.setOffset(offset.latitudeDelta);
@@ -74,19 +127,25 @@ export default class AnimatedMapRegion extends AnimatedWithChildren {
   }
 
   flattenOffset() {
+    this._flushPendingRegion();
     this.latitude.flattenOffset();
     this.longitude.flattenOffset();
     this.latitudeDelta.flattenOffset();
     this.longitudeDelta.flattenOffset();
   }
 
-  private __getValue() {
+  private _readValue() {
     return {
       latitude: this.latitude.__getValue(),
       longitude: this.longitude.__getValue(),
       latitudeDelta: this.latitudeDelta.__getValue(),
       longitudeDelta: this.longitudeDelta.__getValue(),
     };
+  }
+
+  private __getValue() {
+    this._flushPendingRegion();
+    return this._readValue();
   }
 
   // @ts-ignore
@@ -106,6 +165,7 @@ export default class AnimatedMapRegion extends AnimatedWithChildren {
   }
 
   stopAnimation(callback: (region: Region) => void) {
+    this._flushPendingRegion();
     this.latitude.stopAnimation();
     this.longitude.stopAnimation();
     this.latitudeDelta.stopAnimation();
@@ -115,8 +175,13 @@ export default class AnimatedMapRegion extends AnimatedWithChildren {
 
   addListener(callback: (region: Region) => void) {
     const id = String(_uniqueId++);
-    const jointCallback = () => /*{value}*/ callback(this.__getValue());
+    const jointCallback = () => {
+      if (!this._isCommittingRegion) {
+        callback(this.__getValue());
+      }
+    };
     this._regionListeners[id] = {
+      callback,
       latitude: this.latitude.addListener(jointCallback),
       longitude: this.longitude.addListener(jointCallback),
       latitudeDelta: this.latitudeDelta.addListener(jointCallback),
@@ -136,6 +201,7 @@ export default class AnimatedMapRegion extends AnimatedWithChildren {
   }
 
   spring(config: Animated.SpringAnimationConfig & Region) {
+    this._flushPendingRegion();
     const animations = [];
     for (const type of configTypes) {
       if (config.hasOwnProperty(type)) {
@@ -153,6 +219,7 @@ export default class AnimatedMapRegion extends AnimatedWithChildren {
   }
 
   timing(config: Animated.TimingAnimationConfig & Region) {
+    this._flushPendingRegion();
     const animations = [];
     for (const type of configTypes) {
       if (config.hasOwnProperty(type)) {
