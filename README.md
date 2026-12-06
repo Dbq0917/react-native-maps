@@ -38,6 +38,8 @@ See [Setup Instructions for the Included Example Project](docs/examples-setup.md
 
 [`<MapView />` Component API](docs/mapview.md)
 
+[Shared and persisted map viewport](docs/viewport.md)
+
 [`<Marker />` Component API](docs/marker.md)
 
 [`<Callout />` Component API](docs/callout.md)

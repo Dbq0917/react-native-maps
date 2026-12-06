@@ -37,6 +37,12 @@ export {default as AnimatedRegion} from './AnimatedRegion';
 export {default as Geojson} from './Geojson';
 export type {GeojsonProps} from './Geojson';
 
+export {default as MapViewportStore} from './MapViewportStore';
+export * from './MapViewportStore';
+export * from './useMapViewport';
+export {ViewportMapView} from './ViewportMapView';
+export type {ViewportMapViewProps} from './ViewportMapView';
+
 export {Marker, Overlay};
 export type {MapViewProps};
 export {Animated, MAP_TYPES};
