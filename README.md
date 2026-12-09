@@ -54,6 +54,8 @@ See [Setup Instructions for the Included Example Project](docs/examples-setup.md
 
 [`<Geojson />` Component API](docs/geojson.md)
 
+[Camp map projection, clustering and hit-test pipeline](docs/camp-map.md)
+
 ## General Usage
 
 ```js

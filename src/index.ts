@@ -36,6 +36,7 @@ export type {MapCalloutSubviewProps} from './MapCalloutSubview';
 export {default as AnimatedRegion} from './AnimatedRegion';
 export {default as Geojson} from './Geojson';
 export type {GeojsonProps} from './Geojson';
+export * from './campMap';
 
 export {Marker, Overlay};
 export type {MapViewProps};
